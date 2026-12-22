@@ -273,9 +273,12 @@ function reveal(){
 }
 S.st=Object.assign({bought:0,wins:0,skips:0,profit:0},S.st);S.q=S.q||{};
 // [ключ счётчика, название, шаг цели, награда]
-const QUESTS=[['bought','Купи контейнеры',5,100],['wins','Поймай окуп',3,130],['skips','Пропусти контейнеры',5,50],['profit','Заработай на окупах, ₽',2000,230]];
+const QUESTS=[['bought','Купи контейнеры',5,100],['wins','Поймай окуп',3,130],['skips','Пропусти контейнеры',5,50]];
+// недельный квест: 300 контейнеров за 7 дней, награда один раз в неделю
+function week(){let w=S.week;if(!w||Date.now()>=w.end){w=S.week={end:Date.now()+6048e5,from:S.st.bought,got:false};save()}return w}
+const weekDone=()=>Math.min(300,S.st.bought-week().from),weekReady=()=>!week().got&&weekDone()>=300;
 const goal=q=>q[2]*((S.q[q[0]]||0)+1),ready=q=>S.st[q[0]]>=goal(q);
-function badge(){$('extra').textContent=`💎 ${S.gems||0}`+(x2on()?`  ·  🍀 x2: ещё ${Math.ceil((S.x2Until-Date.now())/6e4)} мин`:'')+(S.luck>0?`  ·  🍀 скидка 20%: ещё ${S.luck}`:'');$('qb').textContent='🎯 Квесты'+(QUESTS.some(ready)?' ❗':'')}
+function badge(){$('extra').textContent=`💎 ${S.gems||0}`+(x2on()?`  ·  🍀 x2: ещё ${Math.ceil((S.x2Until-Date.now())/6e4)} мин`:'')+(S.luck>0?`  ·  🍀 скидка 20%: ещё ${S.luck}`:'');$('qb').textContent='🎯 Квесты'+(QUESTS.some(ready)||weekReady()?' ❗':'')}
 function sheet(title,rows,note){
  const d=$('dlg');d.innerHTML=`<h2>${title}</h2>`;
  for(const[text,label,off,fn]of rows){const r=document.createElement('div');r.className='row';r.innerHTML=`<span>${text}</span>`;const b=document.createElement('button');b.textContent=label;b.disabled=off;b.onclick=fn;r.appendChild(b);d.appendChild(r)}
@@ -284,11 +287,13 @@ function sheet(title,rows,note){
  if(!d.open)d.showModal();
 }
 function quests(){
- sheet('Квесты',QUESTS.map(q=>{const g=goal(q),rw=q[3]*((S.q[q[0]]||0)+1);return[`${q[1]}: ${Math.min(S.st[q[0]],g)}/${g}<br><b style="color:var(--hot)">+${fmt(rw)}</b>`,'Забрать',!ready(q),()=>{
+ const w=week(),h=Math.ceil((w.end-Date.now())/36e5),left=h>24?Math.ceil(h/24)+' дн.':h+' ч.';
+ sheet('Квесты',[...QUESTS.map(q=>{const g=goal(q),rw=q[3]*((S.q[q[0]]||0)+1);return[`${q[1]}: ${Math.min(S.st[q[0]],g)}/${g}<br><b style="color:var(--hot)">+${fmt(rw)}</b>`,'Забрать',!ready(q),()=>{
   if(!ready(q))return;S.money+=rw;S.best=Math.max(S.best,S.money);S.q[q[0]]=(S.q[q[0]]||0)+1;save();
   $('money').textContent=fmt(S.money);$('best').textContent=fmt(S.best);
   const bb=document.querySelector('#btns .buy');if(bb&&!done)bb.disabled=S.money<C.price;
-  badge();quests()}]}),'После награды квест обновляется с большей целью.');
+  badge();quests()}]}),[`<b>НЕДЕЛЬНЫЙ КВЕСТ</b><br>Открой контейнеры: ${weekDone()}/300<br><b style="color:var(--hot)">+${fmt(100000)}</b><br><small>${w.got?'Новый квест':'Осталось'}${w.got?' через ':': '}${left}</small>`,w.got?'Получено':'Забрать',!weekReady(),()=>{
+  if(!weekReady())return;week().got=true;S.money+=100000;S.best=Math.max(S.best,S.money);upd();quests()}]],'Обычные квесты после награды обновляются с большей целью.');
 }
 // Настоящая оплата звёздами требует бота и сервера, здесь деньги не начисляются
 function stars(){
@@ -388,13 +393,51 @@ setInterval(()=>{
  if(done)swap();else if(S.money>=C.price)buy();else swap();
 },1800);
 // ГАРАЖ
-const CARS=[ // название, цена, цвет, крыша: [x начала, перед, зад, конец, высота], решётка
-['Жигули',0,'#eef0f2',[150,172,262,278,52],'#d9dde2'],
-['Лада Приора',3e5,'#8d99a6',[136,182,252,300,50],'#222'],
-['Мерседес «Кабан»',5e5,'#17181c',[146,180,258,288,54],'#cfd4da'],
-['Шкода Октавия',7e5,'#4f6d5c',[132,184,256,318,50],'#111'],
-['BMW X8',1e6,'#1c3557',[128,162,292,322,38],'#0b0b0d'],
-['BMW M5 F90',3e6,'#1763c6',[140,188,252,308,56],'#08090b']];
+const CARS=[ // название, цена, цвет, кузов: [низ передней стойки, крыша спереди, крыша сзади, низ задней стойки, высота крыши], решётка
+['Жигули',0,'#eef0f2',[148,164,258,274,54],'#d9dde2'],
+['Лада Приора',3e5,'#8d99a6',[128,178,244,304,50],'#222'],
+['Мерседес «Кабан»',5e5,'#17181c',[146,180,262,294,54],'#cfd4da'],
+['Шкода Октавия',7e5,'#4f6d5c',[128,178,250,332,50],'#111'],
+['BMW X8',1e6,'#1c3557',[126,168,252,330,36],'#0b0b0d'],
+['BMW M5 F90',3e6,'#1763c6',[138,188,248,306,56],'#08090b'],
+['Dodge Challenger',5e6,'#c5161d',[168,202,258,298,60],'#08090b'],
+['Land Cruiser 300',1e7,'#e9ecef',[130,150,322,340,32],'#cfd6de']];
+// силуэт: линия окон, линия крыши, капот-борт-корма, стойки, сдвиг спойлера
+const SHAPE=[
+{belt:98,roof:'L164 54H258L274 98',body:'L150 98H276L344 101L347 146L322 156H96Z',pil:[212,246],sp:[0,-3]},
+{belt:98,roof:'Q152 62 178 52Q212 44 244 52Q276 66 304 96',body:'L128 98L304 96L340 94Q348 110 346 146L322 156H96Z',pil:[216,262],sp:[0,-10]},
+{belt:100,roof:'L180 56Q220 50 262 56L294 100',body:'L146 100H294L348 104L351 146L324 156H96Z',pil:[218,258],sp:[4,0]},
+{belt:98,roof:'Q150 62 178 50Q214 44 250 50Q292 68 332 96',body:'L128 98L332 96L346 100L347 146L322 156H96Z',pil:[214,258],sp:[2,-6]},
+{belt:92,roof:'Q146 52 168 38Q210 30 252 38Q298 58 330 86',body:'L126 92L330 86L348 92L350 144L324 156H96Z',pil:[212,258],sp:[0,-18]},
+{belt:98,roof:'L186 58Q214 52 248 58Q274 74 306 98',body:'L138 98H306L340 96L348 112L346 146L322 156H96Z',pil:[220,262],sp:[0,-8]},
+{belt:99,roof:'L202 62Q228 56 258 62L298 96',body:'L168 99L252 101Q292 88 346 96L349 146L322 156H96Z',pil:[250],sp:[2,-8]},
+{belt:90,roof:'L150 34Q156 31 166 31H316Q326 32 328 40L340 90',body:'L130 90H340L348 96L350 146L324 156H96Z',pil:[206,268],sp:[-10,-56]}];
+// перед: фара (x,y) и решётка для вида полубоком
+function face(n,eye){
+ const slats=(x,y,w,h,k,c)=>Array.from({length:k},(_,i)=>`<path d="M${x+2} ${y+(i+1)*h/(k+1)}h${w-4}" stroke="${c}" stroke-width="1.6"/>`).join('');
+ const bars=(x,y,w,h,k,c)=>Array.from({length:k},(_,i)=>`<path d="M${x+(i+1)*w/(k+1)} ${y+2}v${h-4}" stroke="${c}" stroke-width="1.4"/>`).join('');
+ const lamp=d=>[[40,120],[76,125]].map(([x,y])=>`<g transform="translate(${x} ${y})">${d}</g>`).join('');
+ const round=(x,y,r)=>`<circle cx="${x}" cy="${y}" r="${r}" fill="#fff6c8" stroke="#dfe3e8" stroke-width="2"/>`;
+ const eyes=[
+  lamp(round(-6,0,5.5)+round(6,1,5.5)),
+  lamp('<path d="M-13 -7Q4 -7 12 2L8 7L-10 4Z" fill="#eaf6ff" stroke="#444"/>'),
+  lamp('<path d="M-12 -7L11 -4V8L-12 5Z" fill="#eaf6ff" stroke="#cfd4da" stroke-width="2"/><path d="M0 -5v11" stroke="#99a"/>'),
+  lamp('<path d="M-12 -5L12 -2L8 6L-10 4Z" fill="#eaf6ff" stroke="#333"/>'),
+  lamp('<path d="M-12 -8L11 -5L10 -1L-12 -4Z" fill="#eaf6ff"/><path d="M-9 4L9 6L8 12L-8 10Z" fill="#111"/>'),
+  lamp('<path d="M-12 -6L13 -2L9 5L-10 3Z" fill="#eaf6ff" stroke="#111" stroke-width="1.5"/><path d="M-7 -3l3 5h6" stroke="#4a90d9" fill="none"/>'),
+  lamp(round(-6,0,4.5)+round(5,1,4.5)),
+  lamp('<path d="M-13 -9L12 -6L11 1L-13 -2Z" fill="#eaf6ff" stroke="#555"/>')];
+ const grills=[
+  `<rect x="49" y="112" width="18" height="17" fill="#d9dde2"/>${slats(49,112,18,17,4,'#444')}<path d="M24 139L96 148" stroke="#e6e9ee" stroke-width="5"/>`,
+  `<path d="M48 115l20 3-3 11-14-2z" fill="#222" stroke="#cfd4da"/>${slats(49,117,17,11,2,'#888')}`,
+  `<path d="M47 106l22 3v25l-22-4z" fill="#111" stroke="#e6e9ee" stroke-width="3"/>${bars(47,108,22,23,5,'#cfd4da')}<path d="M24 134L96 144" stroke="#4a4d55" stroke-width="7"/>`,
+  `<path d="M47 111l22 3-3 17-16-3z" fill="#111" stroke="#cfd4da" stroke-width="2"/>${bars(48,113,20,15,6,'#aaa')}`,
+  `<path d="M42 108h14l2 26-15-3zM60 110l15 3-2 24-13-3z" fill="#07070a" stroke="#d9ac3f" stroke-width="2.5"/>${slats(43,109,14,23,4,'#777')}${slats(60,112,14,22,4,'#777')}`,
+  `<path d="M42 115l14 1-2 14-12-3zM59 117l15 2-4 14-11-3z" fill="#08090b" stroke="#222" stroke-width="3"/>${bars(43,116,13,12,4,'#777')}${bars(59,118,13,13,4,'#777')}<path d="M62 97L${138} 98" stroke="#fff6" stroke-width="1.5"/>`,
+  `<path d="M28 112L90 118L88 132L30 125Z" fill="#08090b"/>${slats(34,115,52,14,1,'#333')}<path d="M62 104l30-5 24 1-28 6z" fill="#111"/>`,
+  `<path d="M46 106l24 3 3 30-30-5z" fill="#1a1d21" stroke="#e6e9ee" stroke-width="3"/>${slats(45,108,26,28,5,'#cfd6de')}`];
+ return eyes[n]+grills[n];
+}
 const mk=(t,l)=>[t,l.split(',').map((x,i)=>{const[n,p,c]=x.split(':');return[n,+p,c]})];
 const PARTS={l:mk('Фары','Штатные:0,Ангельские глазки:15000,LED-полоски:40000,Синий ксенон:25000,Жёлтые противотуманки:12000,Глаза демона:60000'),
 b:mk('Бампер','Штатный:0,Спортивный:30000,Агрессивный:80000,Карбоновый:120000,Внедорожный:50000'),
@@ -409,21 +452,25 @@ function gar(){return S.gar||(S.gar={cur:0,own:{0:{on:{},has:{}}}})}
 function carSVG(){
  const g=gar(),n=g.cur,[,,,r,grill]=CARS[n],o=g.own[n].on,col=paintOf(n,o),[a,b,c,d,top]=r;
  const glass=['#9fd0e8','#0a0d12'],tone=['#05070a','#0b2f7a','#6b4216'][o.c||0],tint=[0,.3,.6,.92][o.t||0];
- const win=`M${a+9} 98L${b+2} ${top+7}H${c-3}L${d-12} 98Z`;
+ const sh=SHAPE[n],belt=sh.belt,cab=`M${a} ${belt+1}${sh.roof}Z`,win=cab,mid=(a+d)/2,shrink=`translate(${mid} ${belt}) scale(.91 .84) translate(${-mid} ${-belt})`;
  const wheel=x=>`<ellipse cx="${x}" cy="150" rx="25" ry="27" fill="#0c0c0e"/><ellipse cx="${x-2}" cy="150" rx="16" ry="18" fill="${PARTS.w[1][o.w||0][2]}"/><path d="M${x-2} 134v32M${x-16} 150h28M${x-12} 138l20 24M${x+8} 138l-20 24" stroke="#596070" stroke-width="3"/>`;
- const L=o.l||0,eye=(x,y)=>n==0?`<circle cx="${x}" cy="${y}" r="7" fill="#fff6c8" stroke="#ddd" stroke-width="2"/>`:`<path d="M${x-9} ${y-5}l18 2-3 9-14-2z" fill="#eaf6ff"/>`;
- const lights=eye(40,120)+eye(76,125)+(L==1?'<g fill="none" stroke="#7fe0ff" stroke-width="2"><circle cx="40" cy="120" r="7"/><circle cx="76" cy="125" r="7"/></g>':L==2?'<path d="M29 114l22 3M66 119l22 3" stroke="#fff" stroke-width="4" style="filter:drop-shadow(0 0 5px #8fd8ff)"/>':'');
+ const L=o.l||0;
+ const lights=(L==1?'<g fill="none" stroke="#7fe0ff" stroke-width="2"><circle cx="40" cy="120" r="7"/><circle cx="76" cy="125" r="7"/></g>':L==2?'<path d="M29 114l22 3M66 119l22 3" stroke="#fff" stroke-width="4" style="filter:drop-shadow(0 0 5px #8fd8ff)"/>':'');
  const bump=['<path d="M24 138L96 147V158L26 148Z" fill="#2a2d33"/>','<path d="M22 137L98 147V160L24 150Z" fill="'+col+'"/><path d="M36 147l48 7v5l-48-7z" fill="#08080a"/><path d="M18 150l80 12" stroke="#111" stroke-width="4"/>','<path d="M20 135L100 146V162L20 151Z" fill="#101114"/><path d="M27 141l18 3-4 9-13-2zM78 148l18 3v9l-14-2z" fill="#000" stroke="#555"/><path d="M14 152l88 13" stroke="#e02f2f" stroke-width="4"/>'][o.b||0];
  const sp=['','<path d="M306 103L344 102V108L308 109Z" fill="#111"/><path d="M308 109L344 108" stroke="#e02f2f" stroke-width="2"/>','<path d="M316 104L324 70M338 104L346 68" stroke="#777" stroke-width="6"/><path d="M294 68l60-10 2 13-60 10z" fill="#111"/><path d="M290 62h10v28h-10zM350 50h9v30h-9z" fill="#111"/>'][o.s||0];
  return `<svg viewBox="0 0 360 190" width="100%" role="img" aria-label="${CARS[n][0]}"><ellipse cx="184" cy="170" rx="170" ry="13" fill="#0009"/><ellipse cx="62" cy="152" rx="13" ry="20" fill="#08080a"/>
- <path d="M90 108L${a} 98H${d}L342 104L348 146L322 156H96Z" fill="${col}"/>
- <path d="M24 108L62 96L${a} 98L90 108Z" fill="${col}"/><path d="M24 108L62 96L${a} 98L90 108Z" fill="#fff" opacity=".2"/>
+ <path d="M90 108L${a} ${belt}${sh.body}" fill="${col}"/>
+ <path d="M24 108L62 96L${a} ${belt}L90 108Z" fill="${col}"/><path d="M24 108L62 96L${a} ${belt}L90 108Z" fill="#fff" opacity=".2"/>
  <path d="M24 108L90 108L96 150L26 140Z" fill="${col}"/><path d="M24 108L90 108L96 150L26 140Z" fill="#000" opacity=".18"/>
- <path d="M${a} 99L${b} ${top}H${c}L${d} 99Z" fill="${col}"/><path d="${win}" fill="${glass[0]}"/><path d="${win}" fill="${tone}" opacity="${tint}"/>
- <path d="M${(b+c)/2} ${top+6}V150M95 122L344 117" stroke="#0005" stroke-width="3" fill="none"/><path d="M96 112L340 108" stroke="#fff6" stroke-width="2"/>
- <path d="M50 ${n==0?113:116}l17 2v13l-17-3z" fill="${grill}"/>${n>3?'<path d="M58.500 117v13" stroke="#999" stroke-width="2"/>':''}
- ${plate(27,131,46)}${lights}${L>2?`<g fill="${['#3fa9ff','#ffd21a','#ff1f1f'][L-3]}" style="filter:drop-shadow(0 0 5px ${['#3fa9ff','#ffd21a','#ff1f1f'][L-3]})"><circle cx="40" cy="120" r="6"/><circle cx="76" cy="125" r="6"/></g>`:''}${bump}${o.b==3?'<path d="M20 135L100 146V162L20 151Z" fill="#222"/><path d="M24 140l72 11M24 146l72 11" stroke="#666" stroke-dasharray="4 4" stroke-width="4"/>':o.b==4?'<path d="M14 138L104 150V166L14 154Z" fill="#3a3d42"/><path d="M22 118V150M58 124V156M22 126L94 138" stroke="#aaa" stroke-width="5" fill="none"/>':''}${sp}${o.s==3?`<path d="M310 104L342 92V106Z" fill="${col}" stroke="#000"/>`:o.s==4?'<path d="M318 104V82M340 104V82" stroke="#111" stroke-width="5"/><path d="M296 80l58-9 2 11-58 9z" fill="#d21f26"/>':''}
- ${o.s==5?`<path d="M${c-18} ${top-1}L${c+24} ${top-5}L${c+18} ${top+9}L${c-4} ${top+7}Z" fill="#111"/>`:o.s==6?'<path d="M316 104V52M342 104V50" stroke="#999" stroke-width="5"/><path d="M294 76l60-9v9l-60 9zM292 52l64-10v10l-64 10z" fill="#d9ac3f" stroke="#111" stroke-width="2"/>':''}
+ <path d="${cab}" fill="${col}"/><g transform="${shrink}"><path d="${win}" fill="${glass[0]}"/><path d="${win}" fill="${tone}" opacity="${tint}"/></g>
+ ${sh.pil.map(x=>`<path d="M${x} ${top+4}V${belt+1}" stroke="${n==7&&x>250?col:'#14161a'}" stroke-width="${n==6?14:6}"/><path d="M${x} ${belt}V148" stroke="#0005" stroke-width="2"/>`).join('')}
+ <path d="M95 ${belt+22}L344 ${belt+17}" stroke="#0005" stroke-width="3" fill="none"/><path d="M96 ${belt+12}L340 ${belt+8}" stroke="#fff6" stroke-width="2"/>
+ ${n==0?'<path d="M96 116L346 115" stroke="#d9dde2" stroke-width="3"/>':n==2?'<path d="M96 134H348V146L324 154H96Z" fill="#3a3d45"/>':n==4||n==7?'<path d="M100 156Q102 118 132 118T166 156M266 156Q268 118 298 118T332 156" stroke="#101114" stroke-width="10" fill="none"/>':''}${n==7?'<path d="M168 27H310" stroke="#888" stroke-width="4"/>':''}${n==5||n==6?'<ellipse cx="338" cy="148" rx="8" ry="4" fill="#111" stroke="#ccc" stroke-width="2"/>':''}
+ <path d="M${a+22} ${belt}l-10 -2v-9h14z" fill="${col}" stroke="#0006"/><path d="M${mid+8} ${belt+9}h16M${mid+52} ${belt+8}h16" stroke="#0008" stroke-width="3"/>
+ <path d="M${d+30>346?334:d+30} ${belt+6}h12v12h-12z" fill="#c5121c"/>
+ ${face(n)}
+ ${plate(27,131,46)}${lights}${L>2?`<g fill="${['#3fa9ff','#ffd21a','#ff1f1f'][L-3]}" style="filter:drop-shadow(0 0 5px ${['#3fa9ff','#ffd21a','#ff1f1f'][L-3]})"><circle cx="40" cy="120" r="6"/><circle cx="76" cy="125" r="6"/></g>`:''}${bump}${o.b==3?'<path d="M20 135L100 146V162L20 151Z" fill="#222"/><path d="M24 140l72 11M24 146l72 11" stroke="#666" stroke-dasharray="4 4" stroke-width="4"/>':o.b==4?'<path d="M14 138L104 150V166L14 154Z" fill="#3a3d42"/><path d="M22 118V150M58 124V156M22 126L94 138" stroke="#aaa" stroke-width="5" fill="none"/>':''}<g transform="translate(${sh.sp[0]} ${sh.sp[1]})">${sp}${o.s==3?`<path d="M310 104L342 92V106Z" fill="${col}" stroke="#000"/>`:o.s==4?'<path d="M318 104V82M340 104V82" stroke="#111" stroke-width="5"/><path d="M296 80l58-9 2 11-58 9z" fill="#d21f26"/>':''}</g>
+ <g transform="${o.s==6?`translate(${sh.sp[0]} ${Math.max(-36,sh.sp[1])})`:''}">${o.s==5?`<path d="M${c-18} ${top-1}L${c+24} ${top-5}L${c+18} ${top+9}L${c-4} ${top+7}Z" fill="#111"/>`:o.s==6?'<path d="M316 104V52M342 104V50" stroke="#999" stroke-width="5"/><path d="M294 76l60-9v9l-60 9zM292 52l64-10v10l-64 10z" fill="#d9ac3f" stroke="#111" stroke-width="2"/>':''}</g>
  ${o.x==1?'<path d="M96 132L346 127M96 141L346 136" stroke="#e0202a" stroke-width="5"/>':o.x==2?`<path d="M${b} ${top-8}H${c}M${b+10} ${top}v-8M${c-10} ${top}v-8" stroke="#888" stroke-width="5"/><rect x="${b+16}" y="${top-22}" width="${c-b-34}" height="14" rx="4" fill="#5a4030"/>`:o.x==3?'<path d="M90 164H340" stroke="#27f0ff" stroke-width="7" style="filter:drop-shadow(0 0 9px #27f0ff)"/>':o.x==4?'<path d="M108 138q40-30 60-6q10-18 40 0q-20-2-30 10q30-6 70 2q-60 14-140-6z" fill="#ff7a1a"/>':''}${wheel(132)}${wheel(298)}</svg>`;
 }
 // виды машины
@@ -436,9 +483,10 @@ function carView(){
  const paint=d=>`<path d="${d}" fill="${col}"/><path d="${d}" fill="url(#sh)"/>`;
  const wing=y=>SP==5?`<rect x="128" y="42" width="104" height="9" rx="3" fill="#111"/>`:SP==6?`<path d="M130 ${y+16}V${y-20}M230 ${y+16}V${y-20}" stroke="#999" stroke-width="5"/><path d="M95 ${y-22}h170v9H95zM100 ${y-4}h160v8H100z" fill="#d9ac3f"/>`:SP>=2?`<path d="M130 ${y+16}V${y}M230 ${y+16}V${y}" stroke="#111" stroke-width="5"/><rect x="100" y="${y-5}" width="160" height="9" rx="3" fill="#111"/>`:SP==1?`<rect x="115" y="${y+13}" width="130" height="5" fill="#111"/>`:'';
  if(view==3)return wrap(paint('M70 50Q180 35 300 55Q325 95 300 135Q180 155 70 140Q45 95 70 50Z')+glass('M125 58L155 65V125L125 132Q112 95 125 58Z')+glass('M230 65L260 58Q272 95 260 132L230 125Z')+`<rect x="155" y="62" width="75" height="66" rx="8" fill="#fff" opacity=".12"/><path d="M135 48l8-13 14 5-6 9zM135 142l8 13 14-5-6-9z" fill="#222"/>`+(SP?`<rect x="${SP==2?285:292}" y="${SP==2?45:60}" width="${SP==2?20:8}" height="${SP==2?100:70}" rx="3" fill="#111"/>`:'')+(L?'<path d="M60 62v18M60 110v18" stroke="#fff" stroke-width="5"/>':''));
- const front=view==1;
- const lamp=x=>front?(n==0?`<circle cx="${x}" cy="112" r="11" fill="#fff6c8" stroke="#ccc" stroke-width="3"/>`:`<path d="M${x-20} 105h40l-5 14h-30z" fill="#eaf6ff"/>`)+(L==1?`<circle cx="${x}" cy="112" r="11" fill="none" stroke="#7fe0ff" stroke-width="3"/>`:L==2?`<path d="M${x-19} 103h38" stroke="#fff" stroke-width="4"/>`:''):`<rect x="${x-18}" y="103" width="36" height="17" rx="3" fill="#c5121c" stroke="#600"/>`;
- return wrap(`<ellipse cx="180" cy="170" rx="130" ry="10" fill="#0009"/><rect x="72" y="135" width="34" height="34" rx="8" fill="#0c0c0e"/><rect x="254" y="135" width="34" height="34" rx="8" fill="#0c0c0e"/>`+paint('M100 92L122 42Q180 32 238 42L260 92Z')+glass('M112 88L129 49Q180 42 231 49L248 88Z')+`<path d="M92 92l-22-4v-14h20zM268 92l22-4v-14h-20z" fill="${col}"/>`+paint('M68 100Q75 90 100 88H260Q285 90 292 100L294 150Q290 158 275 158H85Q70 158 66 150Z')+(front?`<rect x="${n>3?140:138}" y="103" width="80" height="${n==4?30:20}" rx="${n==0?2:8}" fill="${CARS[n][4]}" stroke="#aaa" stroke-width="2"/>`+(n>3?'<path d="M180 103v28" stroke="#aaa" stroke-width="3"/>':''):'<path d="M80 100h200" stroke="#0006" stroke-width="2"/>')+lamp(100)+lamp(260)+`<rect x="152" y="${front?137:122}" width="56" height="14" rx="2" fill="#fff"/>`+plate(146,front?137:122,68)+``+(B?`<path d="M72 152h216l${B==2?'8 12H64':'-6 8H78'}z" fill="#111"/>`+(B==2?'<path d="M66 164h228" stroke="#e02f2f" stroke-width="3"/>':''):'')+(front?'':wing(78)));
+ const front=view==1,roofY=[46,42,44,42,28,48,54,18][n],gw=n>5||n==4?8:0;
+ const FG=[['M122 101H238V121H122Z','#d9dde2'],['M138 104H222L212 125H148Z','#222'],['M140 96H220V132H140Z','#111'],['M136 102H224L212 128H148Z','#111'],['M122 98H176V136H128ZM184 98H238L232 136H184Z','#07070a'],['M124 106H176L172 126H130ZM184 106H236L230 126H188Z','#08090b'],['M76 103H284L278 123H82Z','#08090b'],['M126 97H234L222 140H138Z','#1a1d21']][n];
+ const lamp=x=>front?(n==0||n==6?[-10,10].map(k=>`<circle cx="${x+k}" cy="112" r="${n==6?7:9}" fill="#fff6c8" stroke="#ccc" stroke-width="3"/>`).join(''):`<path d="M${x-20} 105h40l-5 14h-30z" fill="#eaf6ff"/>`)+(L==1?`<circle cx="${x}" cy="112" r="11" fill="none" stroke="#7fe0ff" stroke-width="3"/>`:L==2?`<path d="M${x-19} 103h38" stroke="#fff" stroke-width="4"/>`:''):`<rect x="${x-18}" y="103" width="36" height="17" rx="3" fill="#c5121c" stroke="#600"/>`;
+ return wrap(`<ellipse cx="180" cy="170" rx="130" ry="10" fill="#0009"/><rect x="72" y="135" width="34" height="34" rx="8" fill="#0c0c0e"/><rect x="254" y="135" width="34" height="34" rx="8" fill="#0c0c0e"/>`+paint(`M${100-gw} 92L${122-gw} ${roofY}Q180 ${roofY-10} ${238+gw} ${roofY}L${260+gw} 92Z`)+glass(`M${112-gw} 88L${129-gw} ${roofY+7}Q180 ${roofY} ${231+gw} ${roofY+7}L${248+gw} 88Z`)+`<path d="M92 92l-22-4v-14h20zM268 92l22-4v-14h-20z" fill="${col}"/>`+paint('M68 100Q75 90 100 88H260Q285 90 292 100L294 150Q290 158 275 158H85Q70 158 66 150Z')+(front?`<path d="${FG[0]}" fill="${FG[1]}" stroke="${n==6?'#222':'#cfd4da'}" stroke-width="3"/>`+([0,1,2,3,7].includes(n)?[1,2,3].map(k=>`<path d="M146 ${102+k*(n==7?9:n==2?8:5)}H214" stroke="${n==0?'#444':'#cfd4da'}" stroke-width="2"/>`).join(''):''):'<path d="M80 100h200" stroke="#0006" stroke-width="2"/>')+lamp(100)+lamp(260)+`<rect x="152" y="${front?137:122}" width="56" height="14" rx="2" fill="#fff"/>`+plate(146,front?137:122,68)+``+(B?`<path d="M72 152h216l${B==2?'8 12H64':'-6 8H78'}z" fill="#111"/>`+(B==2?'<path d="M66 164h228" stroke="#e02f2f" stroke-width="3"/>':''):'')+(front?'':wing(78)));
 }
 const DECOR=`<svg class="poster" viewBox="0 0 80 100" aria-label="постер: девушка на пляже"><rect width="80" height="100" fill="#f2a65a"/><circle cx="40" cy="46" r="15" fill="#ffe29a"/><path d="M0 52H80V76H0Z" fill="#2f7f9e"/><path d="M0 74Q40 68 80 78V100H0Z" fill="#e8cf9a"/><path d="M36 50Q40 45 44 50L43 58L48 80H32L37 58Z" fill="#fff"/><circle cx="40" cy="44" r="5" fill="#4a2a18"/><ellipse cx="40" cy="41" rx="11" ry="3.500" fill="#d9a441"/><path d="M36 80v12M44 80v12" stroke="#b97a55" stroke-width="3"/><rect width="80" height="100" fill="none" stroke="#eee6d2" stroke-width="5"/></svg>
 <svg class="bag" viewBox="0 0 60 190" aria-label="боксёрская груша с перчатками"><path d="M30 0V22M30 22L14 44M30 22L46 44" stroke="#999" stroke-width="2"/><rect x="10" y="42" width="40" height="140" rx="17" fill="#121214"/><path d="M17 56V166" stroke="#fff3" stroke-width="5" stroke-linecap="round"/><path d="M10 60H50M10 164H50" stroke="#333" stroke-width="4"/><path d="M30 22L20 40M30 22L40 40" stroke="#ddd"/><g fill="#b81f24" stroke="#5d0c10"><path d="M8 40q-8 4-6 20q2 10 14 8q10-4 8-18q-2-12-16-10z"/><path d="M52 40q8 4 6 20q-2 10-14 8q-10-4-8-18q2-12 16-10z"/></g></svg>
@@ -640,7 +688,7 @@ function openCity(){
  const touch=(A,B,m=28)=>A.some(p=>B.some(r=>Math.hypot(p[0]-r[0],p[1]-r[1])<m));
  const mine=(X=x,Y=y)=>[[X+Math.cos(a)*14,Y+Math.sin(a)*14],[X-Math.cos(a)*14,Y-Math.sin(a)*14]];
  function newCar(){const vert=rnd(1)<.5,d=rnd(1)<.5?1:-1,i=Math.round((vert?x:y)/T)+(rnd(3)|0)-1,p=(vert?y:x)+near(),off=(vert?wv(i):wh(i))/4;
-  const o={vert,d,i,x:vert?i*T-d*off:p,y:vert?p:i*T+d*off,col:COL[rnd(8)|0],m:rnd(6)|0,s:65+rnd(55),v:0,wait:0};return !court(o.x,o.y)&&road(o.x,o.y)&&Math.hypot(o.x-x,o.y-y)>260&&!cars.some(c2=>Math.hypot(o.x-c2.x,o.y-c2.y)<90)?o:null}
+  const o={vert,d,i,x:vert?i*T-d*off:p,y:vert?p:i*T+d*off,col:COL[rnd(8)|0],m:rnd(8)|0,s:65+rnd(55),v:0,wait:0};return !court(o.x,o.y)&&road(o.x,o.y)&&Math.hypot(o.x-x,o.y-y)>260&&!cars.some(c2=>Math.hypot(o.x-c2.x,o.y-c2.y)<90)?o:null}
  // пешеходы идут по тротуару и иногда переходят по зебре
  function newMan(){const vert=rnd(1)<.5,i=Math.round((vert?x:y)/T)+(rnd(3)|0)-1,side=rnd(1)<.5?1:-1,p=(vert?y:x)+near(),s=i*T+side*((vert?wv(i):wh(i))/2+10);
   const o={vert,i,side,d:rnd(1)<.5?1:-1,x:vert?s:p,y:vert?p:s,sp:18+rnd(12),step:rnd(6),stop:0,cross:0,col:COL[rnd(8)|0],skin:['#e8bd98','#c68e65','#f2d0b0'][rnd(3)|0]};
@@ -763,7 +811,7 @@ function openCity(){
  }
  const sprites={};
  function sprite(col,o,n){const t=document.createElement('canvas');t.width=320;t.height=176;const g=t.getContext('2d');g.scale(4,4);g.translate(40,22);
-  const [,,,r]=CARS[n],X=v=>28-(v-24)/322*56,A=X(r[0]),B=X(r[1]),C=X(r[2]),E=X(r[3]),hw=[13,13.5,14.5,13.5,15,14.5][n],k0=[3,6,6,9,10,11][n];
+  const [,,,r]=CARS[n],X=v=>28-(v-24)/322*56,A=X(r[0]),B=X(r[1]),C=X(r[2]),E=X(r[3]),hw=[13,13.5,14.5,13.5,15,14.5,15,15.5][n],k0=[3,6,6,9,10,11,8,4][n];
   const box=(x,y,w,h,f,rad=0)=>{g.fillStyle=f;g.beginPath();g.roundRect(x,y,w,h,rad);g.fill()};
   const shape=(pts,f,line='#0007')=>{g.beginPath();pts.forEach((q2,i)=>i?g.lineTo(...q2):g.moveTo(...q2));g.closePath();g.fillStyle=f;g.fill();g.strokeStyle=line;g.lineWidth=.4;g.stroke()};
   const gr=(a0,...st)=>{const q2=g.createLinearGradient(0,-a0,0,a0);st.forEach((k,i)=>q2.addColorStop(i/(st.length-1),k));return q2};
